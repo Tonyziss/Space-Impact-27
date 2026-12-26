@@ -1,0 +1,2256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Space Impact 3D</title>
+  <!-- Load Three.js r128 from CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    /* Reset and full-viewport responsive layout */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #040907;
+      font-family: 'Courier New', Courier, monospace;
+      color: #c8f7d4;
+      touch-action: none;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* Subtle retro CRT/LCD scanline overlay */
+    .scanlines {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0px,
+        rgba(0, 0, 0, 0) 2px,
+        rgba(0, 20, 10, 0.16) 3px
+      );
+      z-index: 5;
+    }
+
+    /* Top HUD Bar */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+    }
+
+    .hud-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .hud-label {
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: #6ee7b7;
+      opacity: 0.85;
+    }
+
+    .hud-value {
+      font-size: 16px;
+      font-weight: bold;
+      color: #ecfdf5;
+    }
+
+    .lives-bar {
+      display: flex;
+      gap: 4px;
+      font-size: 17px;
+      line-height: 1;
+    }
+
+    .heart {
+      color: #34d399;
+      text-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+    }
+
+    .heart.lost {
+      color: rgba(255, 255, 255, 0.18);
+      text-shadow: none;
+    }
+
+    .special-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(6, 78, 59, 0.55);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: bold;
+      color: #a7f3d0;
+    }
+
+    .hud-buttons {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      background: rgba(6, 40, 28, 0.72);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      color: #d1fae5;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    .icon-btn:hover {
+      background: rgba(16, 185, 129, 0.35);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-btn.active {
+      background: rgba(16, 185, 129, 0.55);
+      border-color: #6ee7b7;
+      color: #ffffff;
+    }
+
+    /* Boss Health Bar */
+    #boss-hud {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(360px, 78vw);
+      z-index: 10;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+    }
+
+    #boss-name {
+      font-size: 12px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      color: #fca5a5;
+      text-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+    }
+
+    .boss-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(248, 113, 113, 0.7);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #boss-bar-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #ef4444, #f97316, #facc15);
+      transition: width 0.1s linear;
+    }
+
+    /* Stage Banner */
+    #stage-banner {
+      position: absolute;
+      top: 38%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      z-index: 12;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    #stage-banner.visible {
+      opacity: 1;
+    }
+
+    #stage-banner-sub {
+      font-size: 12px;
+      letter-spacing: 3px;
+      color: #6ee7b7;
+      margin-bottom: 4px;
+    }
+
+    #stage-banner-title {
+      font-size: clamp(22px, 5vw, 34px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #ecfdf5;
+      text-shadow: 0 0 18px rgba(52, 211, 153, 0.8);
+    }
+
+    /* Modal Overlays (Start, Pause, Game Over, Victory) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(2, 10, 7, 0.76);
+      backdrop-filter: blur(5px);
+      z-index: 20;
+      padding: 20px;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .card {
+      width: min(440px, 94vw);
+      background: linear-gradient(160deg, rgba(6, 40, 28, 0.94), rgba(3, 18, 13, 0.96));
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      border-radius: 16px;
+      padding: 26px 22px;
+      text-align: center;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(167, 243, 208, 0.15);
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: #34d399;
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .card h1 {
+      font-size: clamp(26px, 6vw, 34px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #ecfdf5;
+      text-shadow: 0 0 14px rgba(52, 211, 153, 0.65);
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #a7f3d0;
+      margin-bottom: 18px;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      text-align: left;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 18px;
+      font-size: 11px;
+      color: #d1fae5;
+    }
+
+    .controls-grid strong {
+      color: #34d399;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 13px 18px;
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #022c22;
+      background: linear-gradient(135deg, #34d399, #10b981);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45);
+      cursor: pointer;
+      transition: transform 0.1s, filter 0.15s;
+    }
+
+    .primary-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.97);
+    }
+
+    .stats-row {
+      display: flex;
+      justify-content: space-around;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 18px;
+    }
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-box span:first-child {
+      font-size: 10px;
+      color: #6ee7b7;
+      letter-spacing: 1px;
+    }
+
+    .stat-box span:last-child {
+      font-size: 20px;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    /* Mobile / Touch Virtual Controls */
+    #touch-controls {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      display: none;
+    }
+
+    #touch-controls.active {
+      display: block;
+    }
+
+    #touch-move-zone {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 55%;
+      height: 65%;
+      pointer-events: auto;
+    }
+
+    #touch-joystick {
+      position: absolute;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      border: 2px solid rgba(52, 211, 153, 0.4);
+      background: rgba(6, 78, 59, 0.2);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      display: none;
+    }
+
+    #touch-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(52, 211, 153, 0.55);
+      border: 2px solid rgba(167, 243, 208, 0.8);
+      transform: translate(-50%, -50%);
+    }
+
+    #touch-actions {
+      position: absolute;
+      right: 16px;
+      bottom: 20px;
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 2px solid rgba(52, 211, 153, 0.7);
+      background: rgba(6, 78, 59, 0.52);
+      color: #ecfdf5;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    .touch-btn.special {
+      width: 60px;
+      height: 60px;
+      margin-top: 8px;
+      border-color: rgba(251, 191, 36, 0.8);
+      background: rgba(120, 53, 15, 0.52);
+      color: #fef3c7;
+    }
+
+    .touch-btn:active, .touch-btn.pressed {
+      transform: scale(0.92);
+      background: rgba(16, 185, 129, 0.75);
+    }
+
+    .touch-btn.special:active, .touch-btn.special.pressed {
+      background: rgba(245, 158, 11, 0.8);
+    }
+
+    /* Secondary Button & Leaderboard UI */
+    .secondary-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 11px 16px;
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: #a7f3d0;
+      background: rgba(6, 78, 59, 0.4);
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .secondary-btn:hover {
+      background: rgba(16, 185, 129, 0.28);
+    }
+
+    .secondary-btn:active {
+      transform: scale(0.97);
+    }
+
+    .submit-box {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+      text-align: left;
+    }
+
+    .submit-label {
+      display: block;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      color: #6ee7b7;
+      margin-bottom: 6px;
+    }
+
+    .submit-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .retro-input {
+      flex: 1;
+      min-width: 0;
+      background: rgba(2, 18, 12, 0.9);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      border-radius: 8px;
+      padding: 9px 11px;
+      color: #ecfdf5;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      outline: none;
+    }
+
+    .retro-input:focus {
+      border-color: #34d399;
+      box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.2);
+    }
+
+    .submit-btn {
+      padding: 0 14px;
+      border: none;
+      border-radius: 8px;
+      background: #10b981;
+      color: #022c22;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .submit-status {
+      font-size: 11px;
+      margin-top: 6px;
+      color: #a7f3d0;
+      min-height: 14px;
+    }
+
+    .submit-status.error {
+      color: #fca5a5;
+    }
+
+    .submit-status.success {
+      color: #6ee7b7;
+    }
+
+    /* Leaderboard Modal Card */
+    .card.lb-card {
+      width: min(620px, 95vw);
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 18px;
+    }
+
+    .lb-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .lb-header h2 {
+      font-size: clamp(18px, 4.5vw, 24px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #ecfdf5;
+      text-shadow: 0 0 10px rgba(52, 211, 153, 0.6);
+    }
+
+    .lb-toolbar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+
+    .lb-status {
+      font-size: 11px;
+      color: #6ee7b7;
+      text-align: left;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .lb-table-wrap {
+      flex: 1;
+      min-height: 220px;
+      max-height: 46vh;
+      overflow-y: auto;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 10px;
+      background: rgba(1, 12, 8, 0.75);
+    }
+
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      text-align: left;
+    }
+
+    .lb-table thead th {
+      position: sticky;
+      top: 0;
+      background: rgba(6, 48, 34, 0.96);
+      color: #6ee7b7;
+      font-size: 10px;
+      letter-spacing: 1px;
+      padding: 8px 8px;
+      border-bottom: 1px solid rgba(52, 211, 153, 0.4);
+      z-index: 2;
+    }
+
+    .lb-table tbody td {
+      padding: 7px 8px;
+      border-bottom: 1px solid rgba(52, 211, 153, 0.12);
+      color: #d1fae5;
+      white-space: nowrap;
+    }
+
+    .lb-table tbody tr.lb-row-me {
+      background: rgba(16, 185, 129, 0.25);
+    }
+
+    .lb-table tbody tr.lb-row-me td {
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    .lb-table tbody tr.lb-row-top td:first-child {
+      color: #facc15;
+      font-weight: 900;
+    }
+
+    .lb-empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: #6ee7b7;
+      opacity: 0.8;
+      font-size: 12px;
+    }
+
+    @media (max-width: 600px) {
+      #hud {
+        padding: 8px 10px;
+      }
+      .hud-value {
+        font-size: 14px;
+      }
+      .icon-btn {
+        padding: 5px 8px;
+        font-size: 11px;
+      }
+      .lb-table {
+        font-size: 11px;
+      }
+      .lb-table thead th, .lb-table tbody td {
+        padding: 6px 5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- Subtle retro scanline effect -->
+    <div class="scanlines"></div>
+
+    <!-- Top HUD -->
+    <div id="hud">
+      <div class="hud-group">
+        <div class="hud-row">
+          <div>
+            <div class="hud-label">SCORE</div>
+            <div class="hud-value" id="hud-score">00000</div>
+          </div>
+          <div>
+            <div class="hud-label">HIGH</div>
+            <div class="hud-value" id="hud-high">00000</div>
+          </div>
+          <div>
+            <div class="hud-label">STAGE</div>
+            <div class="hud-value" id="hud-stage">1/4</div>
+          </div>
+        </div>
+        <div class="hud-row">
+          <div class="lives-bar" id="hud-lives"></div>
+          <div class="special-pill" id="hud-special">⚡ 03</div>
+        </div>
+      </div>
+
+      <div class="hud-buttons">
+        <button class="icon-btn" id="btn-lb-hud" title="Global Leaderboard">🏆</button>
+        <button class="icon-btn" id="btn-autofire" title="Toggle Auto-Fire">AUTO: OFF</button>
+        <button class="icon-btn" id="btn-mute" title="Mute / Unmute">🔊</button>
+        <button class="icon-btn" id="btn-pause" title="Pause">❚❚</button>
+      </div>
+    </div>
+
+    <!-- Boss Health Bar -->
+    <div id="boss-hud">
+      <div id="boss-name">DREADNOUGHT</div>
+      <div class="boss-bar-bg">
+        <div id="boss-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- Stage Transition Banner -->
+    <div id="stage-banner">
+      <div id="stage-banner-sub">STAGE 1</div>
+      <div id="stage-banner-title">DEEP SPACE</div>
+    </div>
+
+    <!-- Touch / Mobile Controls -->
+    <div id="touch-controls">
+      <div id="touch-move-zone"></div>
+      <div id="touch-joystick"><div id="touch-knob"></div></div>
+      <div id="touch-actions">
+        <button class="touch-btn special" id="touch-special">
+          <span>SPEC</span>
+          <span id="touch-special-count" style="font-size:10px;opacity:.9;">3</span>
+        </button>
+        <button class="touch-btn" id="touch-fire">FIRE</button>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div class="overlay" id="overlay-start">
+      <div class="card">
+        <div class="badge">NOKIA 3310 TRIBUTE • 3D</div>
+        <h1>SPACE IMPACT</h1>
+        <p>
+          Pilot your fighter through 4 classic escalating zones—Deep Space,
+          Asteroid Belt, Alien Swarm, and Planetary Surface—and defeat each
+          sector boss.
+        </p>
+        <div class="controls-grid">
+          <div><strong>Move:</strong> Arrows / WASD</div>
+          <div><strong>Touch:</strong> Drag left side</div>
+          <div><strong>Fire:</strong> Space (or Auto)</div>
+          <div><strong>Special:</strong> Shift / X / E</div>
+        </div>
+        <button class="primary-btn" id="btn-start">LAUNCH MISSION</button>
+        <button class="secondary-btn" id="btn-lb-start">🏆 LEADERBOARD (TOP 200)</button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div class="overlay hidden" id="overlay-pause">
+      <div class="card">
+        <div class="badge">SYSTEM PAUSED</div>
+        <h1>PAUSED</h1>
+        <p>Take a breather, pilot. The fleet will hold position.</p>
+        <button class="primary-btn" id="btn-resume">RESUME</button>
+      </div>
+    </div>
+
+    <!-- Game Over / Victory Overlay -->
+    <div class="overlay hidden" id="overlay-end">
+      <div class="card">
+        <div class="badge" id="end-badge">MISSION FAILED</div>
+        <h1 id="end-title">GAME OVER</h1>
+        <p id="end-desc">Your ship was lost in deep space.</p>
+        <div class="stats-row">
+          <div class="stat-box">
+            <span>SCORE</span>
+            <span id="end-score">0</span>
+          </div>
+          <div class="stat-box">
+            <span>BEST</span>
+            <span id="end-high">0</span>
+          </div>
+          <div class="stat-box">
+            <span>STAGE</span>
+            <span id="end-stage">1/4</span>
+          </div>
+        </div>
+
+        <!-- Global Score Submission Form -->
+        <div class="submit-box">
+          <label class="submit-label" for="input-callsign">SUBMIT TO GLOBAL TOP 200</label>
+          <div class="submit-row">
+            <input
+              id="input-callsign"
+              class="retro-input"
+              type="text"
+              maxlength="14"
+              placeholder="CALLSIGN (MAX 14)"
+              autocomplete="off"
+            />
+            <button class="submit-btn" id="btn-submit-score">SUBMIT</button>
+          </div>
+          <div class="submit-status" id="submit-status"></div>
+        </div>
+
+        <button class="primary-btn" id="btn-restart">PLAY AGAIN</button>
+        <button class="secondary-btn" id="btn-lb-end">🏆 LEADERBOARD (TOP 200)</button>
+      </div>
+    </div>
+
+    <!-- Global Leaderboard (Top 200) Overlay -->
+    <div class="overlay hidden" id="overlay-leaderboard">
+      <div class="card lb-card">
+        <div class="lb-header">
+          <div>
+            <div class="badge" style="margin-bottom:4px;">GLOBAL RANKINGS</div>
+            <h2>TOP 200 PILOTS</h2>
+          </div>
+          <button class="icon-btn" id="btn-lb-close" title="Close">✕</button>
+        </div>
+        <div class="lb-toolbar">
+          <input
+            id="lb-search"
+            class="retro-input"
+            type="text"
+            placeholder="SEARCH CALLSIGN..."
+            autocomplete="off"
+          />
+          <button class="icon-btn" id="btn-lb-jump" title="Highlight my entries">ME</button>
+        </div>
+        <div class="lb-status">
+          <span id="lb-conn-status">Connecting to global leaderboard...</span>
+          <span id="lb-count">0 / 200</span>
+        </div>
+        <div class="lb-table-wrap">
+          <table class="lb-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>CALLSIGN</th>
+                <th>SCORE</th>
+                <th>STAGE</th>
+                <th>DATE</th>
+              </tr>
+            </thead>
+            <tbody id="lb-tbody">
+              <tr><td colspan="5" class="lb-empty">Loading scores...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <button class="secondary-btn" id="btn-lb-close-bottom" style="margin-top:12px;">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Firestore Global Leaderboard Module -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== "undefined" ? __app_id : "space-impact-3d";
+    const lbConnStatus = document.getElementById("lb-conn-status");
+    const lbCount = document.getElementById("lb-count");
+    const lbTbody = document.getElementById("lb-tbody");
+    const lbSearch = document.getElementById("lb-search");
+    const inputCallsign = document.getElementById("input-callsign");
+    const btnSubmitScore = document.getElementById("btn-submit-score");
+    const submitStatus = document.getElementById("submit-status");
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let allEntries = [];
+    let isReady = false;
+    let unsubscribeSnapshot = null;
+
+    // Load saved callsign safely
+    try {
+      const savedName = localStorage.getItem("spaceImpact3D_callsign") || "";
+      if (savedName) inputCallsign.value = savedName;
+    } catch (_) {}
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[c]));
+    }
+
+    function formatDate(ts) {
+      if (!ts) return "--";
+      try {
+        const d = new Date(ts);
+        return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      } catch (_) {
+        return "--";
+      }
+    }
+
+    function renderLeaderboard() {
+      const query = (lbSearch.value || "").trim().toLowerCase();
+      const myUid = currentUser ? currentUser.uid : null;
+      const myCallsign = (inputCallsign.value || "").trim().toLowerCase();
+
+      // Top 200 sorted descending by score
+      const top200 = allEntries.slice(0, 200);
+      const filtered = query
+        ? top200
+            .map((e, idx) => ({ ...e, rank: idx + 1 }))
+            .filter((e) => (e.name || "").toLowerCase().includes(query))
+        : top200.map((e, idx) => ({ ...e, rank: idx + 1 }));
+
+      lbCount.textContent = `${top200.length} / 200`;
+
+      if (filtered.length === 0) {
+        lbTbody.innerHTML = `<tr><td colspan="5" class="lb-empty">${
+          query ? "No matching pilots found." : "No scores yet. Be the first pilot on the board!"
+        }</td></tr>`;
+        return;
+      }
+
+      const rowsHtml = filtered
+        .map((e) => {
+          const isMe =
+            (myUid && e.uid === myUid) ||
+            (myCallsign && (e.name || "").toLowerCase() === myCallsign);
+          const classes = [
+            e.rank <= 3 ? "lb-row-top" : "",
+            isMe ? "lb-row-me" : ""
+          ].filter(Boolean).join(" ");
+
+          return `<tr class="${classes}">
+            <td>#${e.rank}</td>
+            <td>${escapeHtml(e.name || "PILOT")}${isMe ? " ★" : ""}</td>
+            <td>${Number(e.score || 0).toLocaleString()}</td>
+            <td>${escapeHtml(e.stage || "1/4")}</td>
+            <td>${formatDate(e.createdAt)}</td>
+          </tr>`;
+        })
+        .join("");
+
+      lbTbody.innerHTML = rowsHtml;
+    }
+
+    function setConnectionMessage(msg, isError = false) {
+      lbConnStatus.textContent = msg;
+      lbConnStatus.style.color = isError ? "#fca5a5" : "#6ee7b7";
+    }
+
+    async function initFirebaseLeaderboard() {
+      try {
+        const defaultFirebaseConfig = {
+          apiKey: "AIzaSyBg_4WA5arkcLFvPL9sgsfnka8knS8OF3U",
+          authDomain: "space-impact-27.firebaseapp.com",
+          projectId: "space-impact-27",
+          storageBucket: "space-impact-27.firebasestorage.app",
+          messagingSenderId: "224844297966",
+          appId: "1:224844297966:web:7286a0aa5929d4e3a4e5ff",
+          measurementId: "G-X75WHR4GZL"
+        };
+
+        const firebaseConfig =
+          typeof __firebase_config !== "undefined"
+            ? (typeof __firebase_config === "string"
+                ? JSON.parse(__firebase_config)
+                : __firebase_config)
+            : defaultFirebaseConfig;
+
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        // RULE 3: Authenticate BEFORE any Firestore queries
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          setConnectionMessage("Auth failed. Offline mode.", true);
+          return;
+        }
+
+        isReady = true;
+        setConnectionMessage("LIVE • Synced with global board");
+
+        // RULE 1: Strict public data path & RULE 2: Simple collection query, sort in memory
+        const lbCol = collection(db, "artifacts", appId, "public", "data", "leaderboard");
+        if (unsubscribeSnapshot) unsubscribeSnapshot();
+
+        unsubscribeSnapshot = onSnapshot(
+          lbCol,
+          (snapshot) => {
+            const items = [];
+            snapshot.forEach((docSnap) => {
+              const data = docSnap.data();
+              if (data && typeof data.score === "number") {
+                items.push({ id: docSnap.id, ...data });
+              }
+            });
+            items.sort((a, b) => b.score - a.score || (a.createdAt || 0) - (b.createdAt || 0));
+            allEntries = items;
+            renderLeaderboard();
+          },
+          (err) => {
+            console.error("Leaderboard snapshot error:", err);
+            setConnectionMessage("Connection slow or unavailable.", true);
+          }
+        );
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        setConnectionMessage("Offline mode (could not connect)", true);
+        lbTbody.innerHTML =
+          '<tr><td colspan="5" class="lb-empty">Could not load global scores right now.</td></tr>';
+      }
+    }
+
+    async function submitScore(score, stageLabel) {
+      if (!isReady || !db || !currentUser) {
+        submitStatus.className = "submit-status error";
+        submitStatus.textContent = "Leaderboard offline. Score saved locally only.";
+        return false;
+      }
+
+      const cleanName = (inputCallsign.value || "").trim().toUpperCase().slice(0, 14);
+      if (!cleanName) {
+        submitStatus.className = "submit-status error";
+        submitStatus.textContent = "Please enter a callsign first.";
+        inputCallsign.focus();
+        return false;
+      }
+
+      try {
+        localStorage.setItem("spaceImpact3D_callsign", cleanName);
+      } catch (_) {}
+
+      btnSubmitScore.disabled = true;
+      submitStatus.className = "submit-status";
+      submitStatus.textContent = "Submitting score...";
+
+      try {
+        const lbCol = collection(db, "artifacts", appId, "public", "data", "leaderboard");
+        await addDoc(lbCol, {
+          name: cleanName,
+          score: Number(score) || 0,
+          stage: String(stageLabel || "1/4"),
+          uid: currentUser.uid,
+          createdAt: Date.now()
+        });
+        submitStatus.className = "submit-status success";
+        submitStatus.textContent = `Submitted as ${cleanName}! Check TOP 200.`;
+        return true;
+      } catch (err) {
+        console.error("Score submit error:", err);
+        btnSubmitScore.disabled = false;
+        submitStatus.className = "submit-status error";
+        submitStatus.textContent = "Upload failed. Check connection and retry.";
+        return false;
+      }
+    }
+
+    // Expose tiny bridge for the main game script
+    window.SpaceLeaderboard = {
+      submitScore,
+      render: renderLeaderboard,
+      resetSubmitUI: () => {
+        btnSubmitScore.disabled = false;
+        submitStatus.className = "submit-status";
+        submitStatus.textContent = isReady
+          ? "Ready to submit your run."
+          : "Offline mode (local high score active).";
+      },
+      focusMyEntries: () => {
+        const saved = (inputCallsign.value || "").trim();
+        lbSearch.value = saved;
+        renderLeaderboard();
+      }
+    };
+
+    lbSearch.addEventListener("input", renderLeaderboard);
+    initFirebaseLeaderboard();
+  </script>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. WEB AUDIO API RETRO SYNTH (No external audio files needed)
+      // ============================================================
+      class RetroAudio {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        }
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+        playTone(freqStart, freqEnd, duration, type = 'square', volume = 0.08) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        }
+        laser() {
+          this.playTone(980, 320, 0.07, 'square', 0.045);
+        }
+        special() {
+          this.playTone(220, 880, 0.16, 'sawtooth', 0.08);
+          setTimeout(() => this.playTone(760, 140, 0.24, 'square', 0.07), 90);
+        }
+        hit() {
+          this.playTone(280, 110, 0.06, 'triangle', 0.07);
+        }
+        explosion(big = false) {
+          this.playTone(big ? 160 : 210, 32, big ? 0.38 : 0.18, 'sawtooth', big ? 0.12 : 0.08);
+        }
+        pickup() {
+          this.playTone(520, 780, 0.08, 'square', 0.06);
+          setTimeout(() => this.playTone(780, 1040, 0.12, 'square', 0.06), 70);
+        }
+        bossWarning() {
+          this.playTone(180, 140, 0.22, 'sawtooth', 0.09);
+          setTimeout(() => this.playTone(180, 140, 0.22, 'sawtooth', 0.09), 260);
+        }
+        playerHit() {
+          this.playTone(200, 55, 0.28, 'sawtooth', 0.11);
+        }
+        stageClear() {
+          const notes = [523, 659, 784, 1046];
+          notes.forEach((n, i) => {
+            setTimeout(() => this.playTone(n, n * 1.02, 0.14, 'square', 0.06), i * 100);
+          });
+        }
+      }
+
+      const audio = new RetroAudio();
+
+      // ============================================================
+      // 2. STAGE DEFINITIONS (Inspired by OG Space Impact Progression)
+      // ============================================================
+      const STAGES = [
+        {
+          name: 'DEEP SPACE',
+          bg: 0x050e0a,
+          fog: 0x050e0a,
+          accent: 0x34d399,
+          enemyColor: 0x10b981,
+          bossName: 'INTERCEPTOR MK-I',
+          bossHp: 30,
+          waveDuration: 18,
+          spawnRate: 1.05
+        },
+        {
+          name: 'ASTEROID BELT',
+          bg: 0x0d0b08,
+          fog: 0x0d0b08,
+          accent: 0xf59e0b,
+          enemyColor: 0xd97706,
+          bossName: 'CORE CRUSHER',
+          bossHp: 44,
+          waveDuration: 22,
+          spawnRate: 0.9
+        },
+        {
+          name: 'ALIEN SWARM',
+          bg: 0x0c0714,
+          fog: 0x0c0714,
+          accent: 0xc084fc,
+          enemyColor: 0xa855f7,
+          bossName: 'XENO LEVIATHAN',
+          bossHp: 58,
+          waveDuration: 24,
+          spawnRate: 0.8
+        },
+        {
+          name: 'PLANETARY SURFACE',
+          bg: 0x071018,
+          fog: 0x071018,
+          accent: 0x38bdf8,
+          enemyColor: 0xf43f5e,
+          bossName: 'OMEGA DREADNOUGHT',
+          bossHp: 76,
+          waveDuration: 26,
+          spawnRate: 0.72
+        }
+      ];
+
+      // ============================================================
+      // 3. THREE.JS SCENE SETUP (Optimized for Mobile & Mid-range PC)
+      // ============================================================
+      const container = document.getElementById('game-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(STAGES[0].bg);
+      scene.fog = new THREE.FogExp2(STAGES[0].fog, 0.018);
+
+      const camera = new THREE.PerspectiveCamera(
+        52,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        120
+      );
+      camera.position.set(0, 0, 22);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      // Cap pixel ratio to 1.5 for crisp visuals and smooth FPS on mobile/mid-range PCs
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      container.insertBefore(renderer.domElement, container.firstChild);
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xd1fae5, 0.75);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+      dirLight.position.set(8, 12, 16);
+      scene.add(dirLight);
+
+      const rimLight = new THREE.DirectionalLight(0x34d399, 0.5);
+      rimLight.position.set(-10, -8, -6);
+      scene.add(rimLight);
+
+      // Dynamic playfield bounds based on camera aspect ratio
+      const bounds = { x: 14, y: 8.5 };
+      function updateBounds() {
+        const vFov = (camera.fov * Math.PI) / 180;
+        const height = 2 * Math.tan(vFov / 2) * camera.position.z;
+        const width = height * camera.aspect;
+        bounds.y = Math.min(9.5, height * 0.44);
+        bounds.x = Math.min(18, width * 0.46);
+      }
+      updateBounds();
+
+      // Parallax 3D Starfield (Lightweight single Points buffer)
+      const STAR_COUNT = 220;
+      const starGeo = new THREE.BufferGeometry();
+      const starPositions = new Float32Array(STAR_COUNT * 3);
+      for (let i = 0; i < STAR_COUNT; i++) {
+        starPositions[i * 3] = (Math.random() - 0.5) * 60;
+        starPositions[i * 3 + 1] = (Math.random() - 0.5) * 34;
+        starPositions[i * 3 + 2] = -Math.random() * 45 - 2;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xa7f3d0,
+        size: 0.22,
+        transparent: true,
+        opacity: 0.85
+      });
+      const stars = new THREE.Points(starGeo, starMat);
+      scene.add(stars);
+
+      // Distant subtle grid floor for Planetary Surface depth
+      const gridHelper = new THREE.GridHelper(90, 26, 0x10b981, 0x064e3b);
+      gridHelper.position.set(0, -11.5, -18);
+      gridHelper.material.transparent = true;
+      gridHelper.material.opacity = 0.22;
+      scene.add(gridHelper);
+
+      // ============================================================
+      // 4. SHARED LOW-POLY GEOMETRIES & MATERIALS (Performance Reuse)
+      // ============================================================
+      const GEO = {
+        bulletPlayer: new THREE.BoxGeometry(0.95, 0.16, 0.16),
+        bulletMissile: new THREE.ConeGeometry(0.24, 1.0, 6),
+        bulletEnemy: new THREE.OctahedronGeometry(0.28, 0),
+        droneBody: new THREE.OctahedronGeometry(0.7, 0),
+        droneWing: new THREE.BoxGeometry(0.3, 1.7, 0.4),
+        asteroid: new THREE.DodecahedronGeometry(0.9, 0),
+        particle: new THREE.BoxGeometry(0.26, 0.26, 0.26),
+        pickupHeart: new THREE.OctahedronGeometry(0.5, 0),
+        pickupSpecial: new THREE.BoxGeometry(0.65, 0.65, 0.65)
+      };
+
+      const MAT = {
+        bulletPlayer: new THREE.MeshBasicMaterial({ color: 0x6ee7b7 }),
+        bulletMissile: new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.8
+        }),
+        bulletEnemy: new THREE.MeshBasicMaterial({ color: 0xf87171 }),
+        asteroid: new THREE.MeshStandardMaterial({
+          color: 0x78716c,
+          roughness: 0.9,
+          flatShading: true
+        }),
+        pickupHeart: new THREE.MeshStandardMaterial({
+          color: 0x34d399,
+          emissive: 0x10b981,
+          emissiveIntensity: 0.7
+        }),
+        pickupSpecial: new THREE.MeshStandardMaterial({
+          color: 0xfbbf24,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.7
+        })
+      };
+
+      // ============================================================
+      // 5. PLAYER SPACESHIP (Procedural low-poly 3D mesh)
+      // ============================================================
+      function createPlayerShip() {
+        const group = new THREE.Group();
+
+        const hullMat = new THREE.MeshStandardMaterial({
+          color: 0xecfdf5,
+          roughness: 0.35,
+          metalness: 0.4,
+          flatShading: true
+        });
+        const trimMat = new THREE.MeshStandardMaterial({
+          color: 0x10b981,
+          emissive: 0x047857,
+          emissiveIntensity: 0.4,
+          flatShading: true
+        });
+
+        // Main fuselage pointing +X
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.48, 2.0, 4), hullMat);
+        nose.rotation.z = -Math.PI / 2;
+        nose.rotation.x = Math.PI / 4;
+        group.add(nose);
+
+        // Cockpit
+        const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.42), trimMat);
+        cockpit.position.set(0.1, 0.25, 0);
+        group.add(cockpit);
+
+        // Wings
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 2.1), hullMat);
+        wing.position.set(-0.35, -0.05, 0);
+        group.add(wing);
+
+        // Wing tips
+        const tipGeo = new THREE.BoxGeometry(0.45, 0.16, 0.22);
+        const tipL = new THREE.Mesh(tipGeo, trimMat);
+        tipL.position.set(-0.35, 0, 1.05);
+        const tipR = new THREE.Mesh(tipGeo, trimMat);
+        tipR.position.set(-0.35, 0, -1.05);
+        group.add(tipL, tipR);
+
+        // Engine thruster glow
+        const thrusterMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+        const thruster = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.9, 6), thrusterMat);
+        thruster.rotation.z = Math.PI / 2;
+        thruster.position.set(-1.35, 0, 0);
+        thruster.name = 'thruster';
+        group.add(thruster);
+
+        return group;
+      }
+
+      const playerMesh = createPlayerShip();
+      scene.add(playerMesh);
+
+      // ============================================================
+      // 6. GAME STATE & ENTITIES
+      // ============================================================
+      const state = {
+        mode: 'start', // 'start' | 'playing' | 'paused' | 'gameover' | 'victory'
+        score: 0,
+        highScore: Number(localStorage.getItem('spaceImpact3D_high') || 0),
+        lives: 4,
+        maxLives: 5,
+        specialAmmo: 3,
+        stageIndex: 0,
+        stageTimer: 0,
+        spawnTimer: 0,
+        fireCooldown: 0,
+        specialCooldown: 0,
+        invulnTimer: 0,
+        autoFire: false,
+        bossActive: false,
+        boss: null,
+        screenShake: 0
+      };
+
+      let bullets = [];
+      let enemyBullets = [];
+      let enemies = [];
+      let pickups = [];
+      let particles = [];
+
+      // Input state
+      const keys = {};
+      const touchInput = {
+        active: false,
+        startX: 0,
+        startY: 0,
+        dx: 0,
+        dy: 0,
+        firing: false
+      };
+
+      // UI Elements
+      const elScore = document.getElementById('hud-score');
+      const elHigh = document.getElementById('hud-high');
+      const elStage = document.getElementById('hud-stage');
+      const elLives = document.getElementById('hud-lives');
+      const elSpecial = document.getElementById('hud-special');
+      const elTouchSpecialCount = document.getElementById('touch-special-count');
+      const elBossHud = document.getElementById('boss-hud');
+      const elBossName = document.getElementById('boss-name');
+      const elBossFill = document.getElementById('boss-bar-fill');
+      const elBanner = document.getElementById('stage-banner');
+      const elBannerSub = document.getElementById('stage-banner-sub');
+      const elBannerTitle = document.getElementById('stage-banner-title');
+      const elOverlayStart = document.getElementById('overlay-start');
+      const elOverlayPause = document.getElementById('overlay-pause');
+      const elOverlayEnd = document.getElementById('overlay-end');
+      const elOverlayLb = document.getElementById('overlay-leaderboard');
+      const elBtnAuto = document.getElementById('btn-autofire');
+      const elBtnMute = document.getElementById('btn-mute');
+      const elTouchControls = document.getElementById('touch-controls');
+
+      function updateHUD() {
+        elScore.textContent = String(state.score).padStart(5, '0');
+        elHigh.textContent = String(state.highScore).padStart(5, '0');
+        elStage.textContent = `${state.stageIndex + 1}/${STAGES.length}`;
+        elSpecial.textContent = `⚡ ${String(state.specialAmmo).padStart(2, '0')}`;
+        elTouchSpecialCount.textContent = state.specialAmmo;
+
+        let heartsHtml = '';
+        for (let i = 0; i < state.maxLives; i++) {
+          heartsHtml += `<span class="heart ${i < state.lives ? '' : 'lost'}">♥</span>`;
+        }
+        elLives.innerHTML = heartsHtml;
+
+        if (state.bossActive && state.boss) {
+          elBossHud.style.display = 'flex';
+          elBossName.textContent = STAGES[state.stageIndex].bossName;
+          const pct = Math.max(0, (state.boss.hp / state.boss.maxHp) * 100);
+          elBossFill.style.width = `${pct}%`;
+        } else {
+          elBossHud.style.display = 'none';
+        }
+      }
+
+      let bannerTimeout = null;
+      function showBanner(sub, title, duration = 2100) {
+        elBannerSub.textContent = sub;
+        elBannerTitle.textContent = title;
+        elBanner.classList.add('visible');
+        clearTimeout(bannerTimeout);
+        bannerTimeout = setTimeout(() => {
+          elBanner.classList.remove('visible');
+        }, duration);
+      }
+
+      function applyStageTheme(index) {
+        const s = STAGES[index];
+        scene.background.setHex(s.bg);
+        scene.fog.color.setHex(s.fog);
+        rimLight.color.setHex(s.accent);
+        starMat.color.setHex(s.accent);
+        gridHelper.visible = index === 3;
+      }
+
+      // ============================================================
+      // 7. ENTITY SPAWNERS
+      // ============================================================
+      function spawnExplosion(pos, color = 0x34d399, count = 8) {
+        const maxParticles = 70;
+        const n = Math.min(count, maxParticles - particles.length);
+        for (let i = 0; i < n; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color });
+          const mesh = new THREE.Mesh(GEO.particle, mat);
+          mesh.position.copy(pos);
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 2.5 + Math.random() * 6.5;
+          scene.add(mesh);
+          particles.push({
+            mesh,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            vz: (Math.random() - 0.5) * 4,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6
+          });
+        }
+      }
+
+      function spawnPickup(pos) {
+        const isHeart = Math.random() < 0.45 && state.lives < state.maxLives;
+        const mesh = new THREE.Mesh(
+          isHeart ? GEO.pickupHeart : GEO.pickupSpecial,
+          isHeart ? MAT.pickupHeart : MAT.pickupSpecial
+        );
+        mesh.position.copy(pos);
+        scene.add(mesh);
+        pickups.push({
+          mesh,
+          type: isHeart ? 'heart' : 'special',
+          vx: -4.2
+        });
+      }
+
+      function firePlayerLaser() {
+        const mesh = new THREE.Mesh(GEO.bulletPlayer, MAT.bulletPlayer);
+        mesh.position.set(playerMesh.position.x + 1.15, playerMesh.position.y, 0);
+        scene.add(mesh);
+        bullets.push({
+          mesh,
+          vx: 30,
+          vy: 0,
+          damage: 1,
+          isSpecial: false
+        });
+        audio.laser();
+      }
+
+      function fireSpecialWeapon() {
+        if (state.specialAmmo <= 0 || state.specialCooldown > 0) return;
+        state.specialAmmo--;
+        state.specialCooldown = 0.55;
+        audio.special();
+        updateHUD();
+
+        // Fire a 3-missile spread fan
+        [-4, 0, 4].forEach((vy) => {
+          const mesh = new THREE.Mesh(GEO.bulletMissile, MAT.bulletMissile);
+          mesh.rotation.z = -Math.PI / 2;
+          mesh.position.set(playerMesh.position.x + 1.1, playerMesh.position.y, 0);
+          scene.add(mesh);
+          bullets.push({
+            mesh,
+            vx: 25,
+            vy,
+            damage: 4,
+            isSpecial: true
+          });
+        });
+      }
+
+      function spawnEnemy() {
+        const s = STAGES[state.stageIndex];
+        const roll = Math.random();
+        const y = (Math.random() * 2 - 1) * (bounds.y - 1.4);
+        const x = bounds.x + 2.5;
+
+        if (roll < 0.3 && state.stageIndex >= 1) {
+          // Asteroid obstacle
+          const mesh = new THREE.Mesh(GEO.asteroid, MAT.asteroid);
+          const scale = 0.8 + Math.random() * 0.75;
+          mesh.scale.setScalar(scale);
+          mesh.position.set(x, y, 0);
+          scene.add(mesh);
+          enemies.push({
+            mesh,
+            type: 'asteroid',
+            hp: 3,
+            vx: -(6.5 + Math.random() * 2.8),
+            baseY: y,
+            phase: Math.random() * Math.PI * 2,
+            radius: 0.9 * scale,
+            score: 120,
+            fireTimer: 99
+          });
+        } else {
+          // Enemy Drone / Flyer
+          const group = new THREE.Group();
+          const mat = new THREE.MeshStandardMaterial({
+            color: s.enemyColor,
+            emissive: s.enemyColor,
+            emissiveIntensity: 0.3,
+            flatShading: true
+          });
+          const body = new THREE.Mesh(GEO.droneBody, mat);
+          const wing = new THREE.Mesh(GEO.droneWing, mat);
+          wing.position.set(0.2, 0, 0);
+          group.add(body, wing);
+          group.position.set(x, y, 0);
+          scene.add(group);
+
+          const isSine = roll > 0.6;
+          enemies.push({
+            mesh: group,
+            type: isSine ? 'sine' : 'scout',
+            hp: 1 + Math.floor(state.stageIndex / 2),
+            vx: -(7.5 + state.stageIndex * 1.1 + Math.random() * 1.8),
+            baseY: y,
+            phase: Math.random() * Math.PI * 2,
+            radius: 0.95,
+            score: isSine ? 150 : 100,
+            fireTimer: isSine ? 1.5 + Math.random() * 1.5 : 2.2 + Math.random() * 1.8
+          });
+        }
+      }
+
+      function spawnBoss() {
+        const s = STAGES[state.stageIndex];
+        state.bossActive = true;
+        audio.bossWarning();
+        showBanner('WARNING', s.bossName, 2200);
+
+        const group = new THREE.Group();
+        const hullMat = new THREE.MeshStandardMaterial({
+          color: s.enemyColor,
+          emissive: s.accent,
+          emissiveIntensity: 0.35,
+          flatShading: true
+        });
+        const coreMat = new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: 0xef4444,
+          emissiveIntensity: 0.85
+        });
+
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.7, 0), hullMat);
+        core.scale.set(1.2, 1.3, 1.0);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 10), coreMat);
+        eye.position.set(-1.35, 0, 0);
+        const finTop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.55, 1.2), hullMat);
+        finTop.position.set(0.3, 2.1, 0);
+        const finBot = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.55, 1.2), hullMat);
+        finBot.position.set(0.3, -2.1, 0);
+
+        group.add(core, eye, finTop, finBot);
+        group.position.set(bounds.x + 5, 0, 0);
+        scene.add(group);
+
+        state.boss = {
+          mesh: group,
+          hp: s.bossHp,
+          maxHp: s.bossHp,
+          targetX: bounds.x - 3.6,
+          phase: 0,
+          fireTimer: 1.2,
+          burstCount: 0,
+          radius: 2.1
+        };
+        updateHUD();
+      }
+
+      // ============================================================
+      // 8. CLEAR & RESET HELPERS
+      // ============================================================
+      function clearEntities() {
+        bullets.forEach((b) => scene.remove(b.mesh));
+        enemyBullets.forEach((b) => scene.remove(b.mesh));
+        enemies.forEach((e) => scene.remove(e.mesh));
+        pickups.forEach((p) => scene.remove(p.mesh));
+        particles.forEach((p) => {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+        });
+        if (state.boss) {
+          scene.remove(state.boss.mesh);
+          state.boss = null;
+        }
+        bullets = [];
+        enemyBullets = [];
+        enemies = [];
+        pickups = [];
+        particles = [];
+        state.bossActive = false;
+      }
+
+      function startGame() {
+        audio.init();
+        clearEntities();
+        state.mode = 'playing';
+        state.score = 0;
+        state.lives = 4;
+        state.specialAmmo = 3;
+        state.stageIndex = 0;
+        state.stageTimer = 0;
+        state.spawnTimer = 0.5;
+        state.invulnTimer = 1.0;
+        state.screenShake = 0;
+
+        playerMesh.visible = true;
+        playerMesh.position.set(-bounds.x + 3.2, 0, 0);
+        playerMesh.rotation.set(0, 0, 0);
+
+        applyStageTheme(0);
+        elOverlayStart.classList.add('hidden');
+        elOverlayPause.classList.add('hidden');
+        elOverlayEnd.classList.add('hidden');
+        updateHUD();
+        showBanner('STAGE 1', STAGES[0].name, 2200);
+      }
+
+      function endGame(victory) {
+        state.mode = victory ? 'victory' : 'gameover';
+        if (state.score > state.highScore) {
+          state.highScore = state.score;
+          localStorage.setItem('spaceImpact3D_high', String(state.highScore));
+        }
+        updateHUD();
+
+        document.getElementById('end-badge').textContent = victory
+          ? 'ALL SECTORS CLEARED'
+          : 'MISSION FAILED';
+        document.getElementById('end-title').textContent = victory ? 'VICTORY!' : 'GAME OVER';
+        document.getElementById('end-desc').textContent = victory
+          ? 'You defended the galaxy and beat every Space Impact boss!'
+          : 'Your fighter was destroyed. Ready for another run?';
+        document.getElementById('end-score').textContent = state.score;
+        document.getElementById('end-high').textContent = state.highScore;
+        document.getElementById('end-stage').textContent = `${state.stageIndex + 1}/${STAGES.length}`;
+        if (window.SpaceLeaderboard) window.SpaceLeaderboard.resetSubmitUI();
+        elOverlayEnd.classList.remove('hidden');
+      }
+
+      function damagePlayer() {
+        if (state.invulnTimer > 0 || state.mode !== 'playing') return;
+        state.lives--;
+        state.invulnTimer = 1.6;
+        state.screenShake = 0.55;
+        audio.playerHit();
+        spawnExplosion(playerMesh.position, 0xf87171, 14);
+        updateHUD();
+
+        if (state.lives <= 0) {
+          playerMesh.visible = false;
+          audio.explosion(true);
+          endGame(false);
+        }
+      }
+
+      // ============================================================
+      // 9. MAIN GAME LOOP (Delta-clamped for 60Hz / 120Hz consistency)
+      // ============================================================
+      let lastTime = performance.now();
+
+      function update(dt) {
+        // Always animate background stars gently
+        const pos = starGeo.attributes.position.array;
+        const starSpeed = state.mode === 'playing' ? 11 + state.stageIndex * 2.5 : 3;
+        for (let i = 0; i < STAR_COUNT; i++) {
+          pos[i * 3] -= starSpeed * dt;
+          if (pos[i * 3] < -32) {
+            pos[i * 3] = 32;
+            pos[i * 3 + 1] = (Math.random() - 0.5) * 34;
+          }
+        }
+        starGeo.attributes.position.needsUpdate = true;
+
+        if (gridHelper.visible) {
+          gridHelper.position.x -= 6 * dt;
+          if (gridHelper.position.x < -3.46) gridHelper.position.x = 0;
+        }
+
+        if (state.mode !== 'playing') return;
+
+        // Player Movement (Keyboard + Touch)
+        let mx = 0;
+        let my = 0;
+        if (keys['ArrowLeft'] || keys['KeyA']) mx -= 1;
+        if (keys['ArrowRight'] || keys['KeyD']) mx += 1;
+        if (keys['ArrowUp'] || keys['KeyW']) my += 1;
+        if (keys['ArrowDown'] || keys['KeyS']) my -= 1;
+
+        if (touchInput.active) {
+          mx += touchInput.dx;
+          my += touchInput.dy;
+        }
+
+        const mag = Math.hypot(mx, my);
+        if (mag > 1) {
+          mx /= mag;
+          my /= mag;
+        }
+
+        const playerSpeed = 13.5;
+        playerMesh.position.x += mx * playerSpeed * dt;
+        playerMesh.position.y += my * playerSpeed * dt;
+
+        // Clamp inside screen bounds
+        playerMesh.position.x = THREE.MathUtils.clamp(playerMesh.position.x, -bounds.x + 1.2, bounds.x - 1.5);
+        playerMesh.position.y = THREE.MathUtils.clamp(playerMesh.position.y, -bounds.y + 1.0, bounds.y - 1.0);
+
+        // Smooth banking / tilt animation when moving vertically
+        const targetRoll = my * 0.45;
+        playerMesh.rotation.x += (targetRoll - playerMesh.rotation.x) * Math.min(1, dt * 10);
+
+        // Thruster pulse
+        const thruster = playerMesh.getObjectByName('thruster');
+        if (thruster) {
+          thruster.scale.y = 0.8 + Math.random() * 0.5;
+        }
+
+        // Invulnerability blink
+        if (state.invulnTimer > 0) {
+          state.invulnTimer -= dt;
+          playerMesh.visible = Math.floor(state.invulnTimer * 14) % 2 === 0;
+        } else {
+          playerMesh.visible = true;
+        }
+
+        // Shooting
+        state.fireCooldown = Math.max(0, state.fireCooldown - dt);
+        state.specialCooldown = Math.max(0, state.specialCooldown - dt);
+        const wantsFire = state.autoFire || keys['Space'] || touchInput.firing;
+        if (wantsFire && state.fireCooldown <= 0) {
+          firePlayerLaser();
+          state.fireCooldown = 0.16;
+        }
+
+        // Stage Progression & Spawning
+        const stage = STAGES[state.stageIndex];
+        if (!state.bossActive) {
+          state.stageTimer += dt;
+          state.spawnTimer -= dt;
+          if (state.spawnTimer <= 0) {
+            spawnEnemy();
+            state.spawnTimer = stage.spawnRate * (0.8 + Math.random() * 0.45);
+          }
+          if (state.stageTimer >= stage.waveDuration) {
+            spawnBoss();
+          }
+        }
+
+        // Update Player Bullets
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          b.mesh.position.x += b.vx * dt;
+          b.mesh.position.y += b.vy * dt;
+          if (b.isSpecial) b.mesh.rotation.x += dt * 8;
+          if (b.mesh.position.x > bounds.x + 4 || Math.abs(b.mesh.position.y) > bounds.y + 4) {
+            scene.remove(b.mesh);
+            bullets.splice(i, 1);
+          }
+        }
+
+        // Update Enemy Bullets
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+          const b = enemyBullets[i];
+          b.mesh.position.x += b.vx * dt;
+          b.mesh.position.y += b.vy * dt;
+          if (
+            b.mesh.position.distanceTo(playerMesh.position) < 0.95 &&
+            state.invulnTimer <= 0
+          ) {
+            scene.remove(b.mesh);
+            enemyBullets.splice(i, 1);
+            damagePlayer();
+            continue;
+          }
+          if (b.mesh.position.x < -bounds.x - 3 || Math.abs(b.mesh.position.y) > bounds.y + 4) {
+            scene.remove(b.mesh);
+            enemyBullets.splice(i, 1);
+          }
+        }
+
+        // Update Enemies
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          e.mesh.position.x += e.vx * dt;
+          e.phase += dt * 3.2;
+
+          if (e.type === 'sine') {
+            e.mesh.position.y = e.baseY + Math.sin(e.phase) * 2.2;
+          } else if (e.type === 'asteroid') {
+            e.mesh.rotation.x += dt * 1.4;
+            e.mesh.rotation.y += dt * 1.1;
+          }
+
+          // Enemy firing
+          e.fireTimer -= dt;
+          if (e.fireTimer <= 0 && e.mesh.position.x < bounds.x - 1) {
+            e.fireTimer = 2.4;
+            const bm = new THREE.Mesh(GEO.bulletEnemy, MAT.bulletEnemy);
+            bm.position.copy(e.mesh.position);
+            scene.add(bm);
+            enemyBullets.push({ mesh: bm, vx: -12, vy: 0 });
+          }
+
+          // Player collision
+          if (
+            e.mesh.position.distanceTo(playerMesh.position) < e.radius + 0.75 &&
+            state.invulnTimer <= 0
+          ) {
+            spawnExplosion(e.mesh.position, 0xf59e0b, 8);
+            scene.remove(e.mesh);
+            enemies.splice(i, 1);
+            damagePlayer();
+            continue;
+          }
+
+          // Bullet hits
+          let destroyed = false;
+          for (let j = bullets.length - 1; j >= 0; j--) {
+            const b = bullets[j];
+            if (b.mesh.position.distanceTo(e.mesh.position) < e.radius + (b.isSpecial ? 0.65 : 0.35)) {
+              e.hp -= b.damage;
+              if (!b.isSpecial) {
+                scene.remove(b.mesh);
+                bullets.splice(j, 1);
+              }
+              if (e.hp <= 0) {
+                destroyed = true;
+                state.score += e.score;
+                audio.explosion(false);
+                spawnExplosion(e.mesh.position, stage.accent, 10);
+                if (Math.random() < 0.16) spawnPickup(e.mesh.position);
+                updateHUD();
+                break;
+              } else {
+                audio.hit();
+              }
+            }
+          }
+
+          if (destroyed || e.mesh.position.x < -bounds.x - 3) {
+            scene.remove(e.mesh);
+            enemies.splice(i, 1);
+          }
+        }
+
+        // Update Boss
+        if (state.bossActive && state.boss) {
+          const boss = state.boss;
+          boss.phase += dt;
+          if (boss.mesh.position.x > boss.targetX) {
+            boss.mesh.position.x -= 4.5 * dt;
+          }
+          boss.mesh.position.y = Math.sin(boss.phase * 1.45) * (bounds.y - 2.6);
+          boss.mesh.rotation.x = Math.sin(boss.phase * 2) * 0.12;
+
+          // Boss Attack Pattern
+          boss.fireTimer -= dt;
+          if (boss.fireTimer <= 0) {
+            boss.fireTimer = Math.max(0.75, 1.35 - state.stageIndex * 0.15);
+            const spread = state.stageIndex >= 2 ? [-3.5, 0, 3.5] : [-2.2, 2.2];
+            spread.forEach((vy) => {
+              const bm = new THREE.Mesh(GEO.bulletEnemy, MAT.bulletEnemy);
+              bm.scale.setScalar(1.3);
+              bm.position.set(boss.mesh.position.x - 1.5, boss.mesh.position.y, 0);
+              scene.add(bm);
+              enemyBullets.push({ mesh: bm, vx: -13 - state.stageIndex, vy });
+            });
+          }
+
+          // Boss Collision with Player
+          if (
+            boss.mesh.position.distanceTo(playerMesh.position) < boss.radius + 0.7 &&
+            state.invulnTimer <= 0
+          ) {
+            damagePlayer();
+          }
+
+          // Player Bullets vs Boss
+          for (let j = bullets.length - 1; j >= 0; j--) {
+            const b = bullets[j];
+            if (b.mesh.position.distanceTo(boss.mesh.position) < boss.radius + 0.4) {
+              boss.hp -= b.damage;
+              spawnExplosion(b.mesh.position, 0xfacc15, 3);
+              scene.remove(b.mesh);
+              bullets.splice(j, 1);
+              audio.hit();
+              updateHUD();
+
+              if (boss.hp <= 0) {
+                state.score += 1000 * (state.stageIndex + 1);
+                state.screenShake = 0.8;
+                audio.explosion(true);
+                audio.stageClear();
+                spawnExplosion(boss.mesh.position, stage.accent, 26);
+                scene.remove(boss.mesh);
+                state.boss = null;
+                state.bossActive = false;
+
+                if (state.stageIndex + 1 >= STAGES.length) {
+                  endGame(true);
+                  return;
+                } else {
+                  state.stageIndex++;
+                  state.stageTimer = 0;
+                  state.specialAmmo = Math.min(9, state.specialAmmo + 2);
+                  applyStageTheme(state.stageIndex);
+                  updateHUD();
+                  showBanner(`STAGE ${state.stageIndex + 1}`, STAGES[state.stageIndex].name, 2300);
+                }
+                break;
+              }
+            }
+          }
+        }
+
+        // Update Pickups
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const p = pickups[i];
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.rotation.y += dt * 3;
+          p.mesh.rotation.x += dt * 2;
+          if (p.mesh.position.distanceTo(playerMesh.position) < 1.35) {
+            audio.pickup();
+            if (p.type === 'heart') {
+              state.lives = Math.min(state.maxLives, state.lives + 1);
+            } else {
+              state.specialAmmo = Math.min(9, state.specialAmmo + 2);
+            }
+            updateHUD();
+            scene.remove(p.mesh);
+            pickups.splice(i, 1);
+            continue;
+          }
+          if (p.mesh.position.x < -bounds.x - 3) {
+            scene.remove(p.mesh);
+            pickups.splice(i, 1);
+          }
+        }
+
+        // Update Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.scale.setScalar(Math.max(0.01, p.life / p.maxLife));
+          if (p.life <= 0) {
+            scene.remove(p.mesh);
+            p.mesh.material.dispose();
+            particles.splice(i, 1);
+          }
+        }
+
+        // Subtle screen shake
+        if (state.screenShake > 0) {
+          state.screenShake = Math.max(0, state.screenShake - dt * 2.2);
+          camera.position.x = (Math.random() - 0.5) * state.screenShake;
+          camera.position.y = (Math.random() - 0.5) * state.screenShake;
+        } else {
+          camera.position.x = 0;
+          camera.position.y = 0;
+        }
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        renderer.render(scene, camera);
+      }
+
+      // ============================================================
+      // 10. EVENT LISTENERS (Desktop, Touch, Resize)
+      // ============================================================
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        updateBounds();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (
+          state.mode === 'playing' &&
+          (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX' || e.code === 'KeyE')
+        ) {
+          fireSpecialWeapon();
+        }
+        if (e.code === 'KeyP' || e.code === 'Escape') {
+          togglePause();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+      });
+
+      // UI Buttons
+      function togglePause() {
+        if (state.mode === 'playing') {
+          state.mode = 'paused';
+          elOverlayPause.classList.remove('hidden');
+        } else if (state.mode === 'paused') {
+          state.mode = 'playing';
+          elOverlayPause.classList.add('hidden');
+          lastTime = performance.now();
+        }
+      }
+
+      document.getElementById('btn-start').addEventListener('click', startGame);
+      document.getElementById('btn-restart').addEventListener('click', startGame);
+      document.getElementById('btn-resume').addEventListener('click', togglePause);
+      document.getElementById('btn-pause').addEventListener('click', togglePause);
+
+      // Leaderboard Modal Controls
+      let lbPausedGame = false;
+      function openLeaderboard() {
+        if (state.mode === 'playing') {
+          state.mode = 'paused';
+          lbPausedGame = true;
+        }
+        if (window.SpaceLeaderboard) window.SpaceLeaderboard.render();
+        elOverlayLb.classList.remove('hidden');
+      }
+      function closeLeaderboard() {
+        elOverlayLb.classList.add('hidden');
+        if (lbPausedGame && state.mode === 'paused') {
+          lbPausedGame = false;
+          state.mode = 'playing';
+          lastTime = performance.now();
+        }
+      }
+      document.getElementById('btn-lb-start').addEventListener('click', openLeaderboard);
+      document.getElementById('btn-lb-end').addEventListener('click', openLeaderboard);
+      document.getElementById('btn-lb-hud').addEventListener('click', openLeaderboard);
+      document.getElementById('btn-lb-close').addEventListener('click', closeLeaderboard);
+      document.getElementById('btn-lb-close-bottom').addEventListener('click', closeLeaderboard);
+      document.getElementById('btn-lb-jump').addEventListener('click', () => {
+        if (window.SpaceLeaderboard) window.SpaceLeaderboard.focusMyEntries();
+      });
+
+      document.getElementById('btn-submit-score').addEventListener('click', () => {
+        if (window.SpaceLeaderboard) {
+          window.SpaceLeaderboard.submitScore(
+            state.score,
+            `${state.stageIndex + 1}/${STAGES.length}`
+          );
+        }
+      });
+
+      document.getElementById('input-callsign').addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' && window.SpaceLeaderboard) {
+          window.SpaceLeaderboard.submitScore(
+            state.score,
+            `${state.stageIndex + 1}/${STAGES.length}`
+          );
+        }
+      });
+
+      elBtnAuto.addEventListener('click', () => {
+        state.autoFire = !state.autoFire;
+        elBtnAuto.textContent = `AUTO: ${state.autoFire ? 'ON' : 'OFF'}`;
+        elBtnAuto.classList.toggle('active', state.autoFire);
+      });
+
+      elBtnMute.addEventListener('click', () => {
+        audio.init();
+        const muted = audio.toggleMute();
+        elBtnMute.textContent = muted ? '🔇' : '🔊';
+      });
+
+      // Mobile / Touch Controls Detection
+      const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+      if (isTouch || window.innerWidth <= 820) {
+        elTouchControls.classList.add('active');
+      }
+
+      const moveZone = document.getElementById('touch-move-zone');
+      const joystick = document.getElementById('touch-joystick');
+      const knob = document.getElementById('touch-knob');
+
+      moveZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        audio.init();
+        const t = e.touches[0];
+        touchInput.active = true;
+        touchInput.startX = t.clientX;
+        touchInput.startY = t.clientY;
+        touchInput.dx = 0;
+        touchInput.dy = 0;
+        joystick.style.display = 'block';
+        joystick.style.left = `${t.clientX}px`;
+        joystick.style.top = `${t.clientY}px`;
+        knob.style.transform = 'translate(-50%, -50%)';
+      }, { passive: false });
+
+      moveZone.addEventListener('touchmove', (e) => {
+        if (!touchInput.active) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        const maxR = 40;
+        let dx = t.clientX - touchInput.startX;
+        let dy = t.clientY - touchInput.startY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        touchInput.dx = dx / maxR;
+        touchInput.dy = -dy / maxR;
+        knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      }, { passive: false });
+
+      function endTouchMove() {
+        touchInput.active = false;
+        touchInput.dx = 0;
+        touchInput.dy = 0;
+        joystick.style.display = 'none';
+      }
+      moveZone.addEventListener('touchend', endTouchMove);
+      moveZone.addEventListener('touchcancel', endTouchMove);
+
+      const touchFire = document.getElementById('touch-fire');
+      touchFire.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        audio.init();
+        touchInput.firing = true;
+        touchFire.classList.add('pressed');
+      }, { passive: false });
+      touchFire.addEventListener('touchend', () => {
+        touchInput.firing = false;
+        touchFire.classList.remove('pressed');
+      });
+
+      const touchSpecial = document.getElementById('touch-special');
+      touchSpecial.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        audio.init();
+        if (state.mode === 'playing') fireSpecialWeapon();
+        touchSpecial.classList.add('pressed');
+      }, { passive: false });
+      touchSpecial.addEventListener('touchend', () => {
+        touchSpecial.classList.remove('pressed');
+      });
+
+      // Initialize HUD and start render loop
+      updateHUD();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
