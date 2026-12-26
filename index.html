@@ -1050,13 +1050,17 @@
 
       try {
         const lbCol = collection(db, "artifacts", appId, "public", "data", "leaderboard");
-        await addDoc(lbCol, {
+        const writePromise = addDoc(lbCol, {
           name: cleanName,
           score: Number(score) || 0,
           stage: String(stageLabel || "1/8"),
           uid: currentUser.uid,
           createdAt: Date.now()
         });
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("timeout")), 10000)
+        );
+        await Promise.race([writePromise, timeoutPromise]);
         submitStatus.className = "submit-status success";
         submitStatus.textContent = `Submitted as ${cleanName}! Check TOP 200.`;
         return true;
@@ -1064,7 +1068,14 @@
         console.error("Score submit error:", err);
         btnSubmitScore.disabled = false;
         submitStatus.className = "submit-status error";
-        submitStatus.textContent = "Upload failed. Check connection and retry.";
+        if (err && err.message === "timeout") {
+          submitStatus.textContent =
+            "Request timed out. Check Firestore database/rules or network.";
+        } else if (err && err.code) {
+          submitStatus.textContent = `Upload failed (${err.code}).`;
+        } else {
+          submitStatus.textContent = "Upload failed. Check connection and retry.";
+        }
         return false;
       }
     }
