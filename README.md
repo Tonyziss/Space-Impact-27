@@ -10,7 +10,7 @@ Host this repo with **GitHub Pages** and add your live link here:
 
 ## ✨ Features
 
-* **Classic 4-Stage Progression:** Fight through **Deep Space**, **Asteroid Belt**, **Alien Swarm**, and **Planetary Surface**, each ending in a unique boss battle.
+* **Classic 8-Stage Progression:** Fight through **Deep Space**, **Asteroid Belt**, **Alien Swarm**, **Planetary Surface**, **Nebula Rift**, **Orbital Citadel**, **Void Gauntlet**, and **Dark Core**, each ending in a unique boss battle with escalating difficulty.
 
 * **Global Top 200 Leaderboard:** Real-time high scores powered by **Firebase Firestore** with pilot callsign search and automatic highlighting of your own entries.
 
